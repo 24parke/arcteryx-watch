@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Watch Arc'teryx Outlet (US) men's shell jackets and notify when any colour is in stock in a given size.
+"""Watch Arc'teryx Outlet (US) men's shell and insulated jackets and notify when any colour is in stock in a given size.
 
 Usage:  python3 watch.py [--size M] [--interval 60] [--once]
 Phone push (optional): export NTFY_TOPIC=some-unguessable-name, then subscribe to it in the ntfy app.
@@ -8,7 +8,7 @@ import argparse, json, os, random, re, subprocess, sys, time
 from datetime import datetime
 
 BASE = "https://outlet.arcteryx.com/us/en"
-CATEGORY = f"{BASE}/c/mens/shell-jackets"
+CATEGORIES = [f"{BASE}/c/mens/shell-jackets", f"{BASE}/c/mens/insulated-jackets"]
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
 STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.json")
 NEXT_RE = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.S)
@@ -31,14 +31,18 @@ def page_props(url):
 
 def in_stock_variants(size):
     """Return {key: description} for every in-stock (product, colour) in `size`."""
-    pp = page_props(CATEGORY)
-    products = pp["initialProductList"]
-    total = pp.get("initialFilterFacets", {}).get("itemCount", {}).get("count")
-    if total and total > len(products):
-        log(f"warning: category lists {total} items but page has {len(products)}; some may be missed")
+    products = {}
+    for cat in CATEGORIES:
+        pp = page_props(cat)
+        items = pp["initialProductList"]
+        total = pp.get("initialFilterFacets", {}).get("itemCount", {}).get("count")
+        if total and total > len(items):
+            log(f"warning: {cat} lists {total} items but page has {len(items)}; some may be missed")
+        for item in items:
+            products.setdefault(item["slug"], item)  # a product listed in two categories is checked once
 
     found = {}
-    for item in products:
+    for item in products.values():
         url = f"{BASE}/shop/{item['slug']}"
         try:
             p = page_props(url)["product"]
